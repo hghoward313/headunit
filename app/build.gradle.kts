@@ -140,6 +140,11 @@ android {
             // storePassword = property("HEADUNIT_KEYSTORE_PASSWORD") as String
             // keyAlias = property("HEADUNIT_KEYSTORE_ALIAS") as String
             // keyPassword = property("HEADUNIT_KEYSTORE_PASSWORD") as String
+            // A fixed key, so each new CI build installs over the last one.
+            storeFile = rootProject.file("dashboard-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
         create("release") {
             val defaultStoreFile = when {
