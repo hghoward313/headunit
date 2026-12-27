@@ -1,6 +1,12 @@
 package com.andrerinas.openheadunit.main
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
+import android.content.ComponentName
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import org.json.JSONObject
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -49,6 +55,9 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     private var lean = 0f
     private var gear = 0
     private var startedAt = 0L
+    private var song = ""
+    private var progress = 0f
+    private var frame = 0
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -65,6 +74,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         web = WebView(this)
         web.setBackgroundColor(Color.BLACK)
         web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        // The page handles its own three second holds.
+        web.setOnLongClickListener { true }
+        web.isHapticFeedbackEnabled = false
         web.loadUrl("file:///android_asset/dashboard/index.html")
         setContentView(web)
     }
@@ -154,8 +167,33 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         lean += (target - lean) * 0.15f
     }
 
+    @TargetApi(21)
+    private fun readMusic() {
+        song = ""
+        progress = 0f
+        val sessions = try {
+            val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            manager.getActiveSessions(ComponentName(this, DashboardMediaListener::class.java))
+        } catch (e: SecurityException) {
+            return // Notification access has not been granted.
+        }
+        val player = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: return
+        val state = player.playbackState ?: return
+        val data = player.metadata ?: return
+        song = data.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: data.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: ""
+        val duration = data.getLong(MediaMetadata.METADATA_KEY_DURATION)
+        if (duration > 0) {
+            val since = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+            val position = state.position + (since * state.playbackSpeed).toLong()
+            progress = (position.toFloat() / duration).coerceIn(0f, 1f)
+        }
+    }
+
     private fun render() {
         val now = SystemClock.elapsedRealtime()
+        if (Build.VERSION.SDK_INT >= 21 && frame++ % 5 == 0) readMusic()
         val target = if (now - fixAt > 3000 || gpsKmh < 2f) 0f else gpsKmh
         shownKmh += (target - shownKmh) * 0.3f
 
@@ -183,8 +221,8 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
 
         val json = String.format(
             Locale.US,
-            "{clock:'%s',speed:%d,gear:%d,rpm:%.0f,lean:%.1f,temp:%.1f,batt:%d,volt:%.1f,water:%.1f}",
-            clock, shownKmh.toInt(), gear, rpm, lean, temp, level * 100 / scale.coerceAtLeast(1), volt, water
+            "{clock:'%s',speed:%d,gear:%d,rpm:%.0f,lean:%.1f,temp:%.1f,batt:%d,volt:%.1f,water:%.1f,song:%s,progress:%.3f}",
+            clock, shownKmh.toInt(), gear, rpm, lean, temp, level * 100 / scale.coerceAtLeast(1), volt, water, JSONObject.quote(song), progress
         )
         if (Build.VERSION.SDK_INT >= 19) {
             web.evaluateJavascript("window.update&&update($json)", null)
