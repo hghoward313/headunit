@@ -96,7 +96,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         }
         handler.post(ticker)
     }
-
+    @SuppressLint("MissingPermission")
     override fun onPause() {
         handler.removeCallbacks(ticker)
         (getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
