@@ -666,6 +666,10 @@ class HomeFragment : Fragment() {
     private fun renderHomeInfo() {
         val ctx = context ?: return
         val root = view ?: return
+        // Tapping the clock and speed block opens the motorcycle dashboard.
+        root.findViewById<View>(R.id.home_info)?.setOnClickListener {
+            startActivity(android.content.Intent(ctx, DashboardActivity::class.java))
+        }
         HomeUiHelper.applyInfoBlock(
             rootView = root,
             settings = App.provide(ctx).settings,
