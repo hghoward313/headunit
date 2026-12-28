@@ -666,24 +666,28 @@ class HomeFragment : Fragment() {
     private fun renderHomeInfo() {
         val ctx = context ?: return
         val root = view ?: return
-        // The engine button opens the motorcycle dashboard. It takes a quarter of the card's
-        // width, or less where the clock block above it leaves no room.
-        root.findViewById<View>(R.id.engine_button)?.let { button ->
-            button.setOnClickListener {
-                startActivity(android.content.Intent(ctx, DashboardActivity::class.java))
+        // The engine button opens the motorcycle dashboard.
+        root.findViewById<View>(R.id.engine_button)?.setOnClickListener {
+            startActivity(android.content.Intent(ctx, DashboardActivity::class.java))
+        }
+        // Landscape has a column beside the card: the date, time and speed block lives there,
+        // and both panels wear the same background as the driver bar.
+        root.findViewById<android.widget.FrameLayout>(R.id.home_info_panel)?.let { panel ->
+            val info = root.findViewById<View>(R.id.home_info)
+            if (info != null && info.parent !== panel) {
+                (info.parent as? ViewGroup)?.removeView(info)
+                panel.addView(
+                    info,
+                    android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.CENTER
+                    )
+                )
             }
-            button.post {
-                val card = button.parent as? View ?: return@post
-                val info = card.findViewById<View>(R.id.home_info)
-                val top = if (info != null && info.visibility == View.VISIBLE) info.bottom else 0
-                val margin = (button.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
-                val size = minOf(card.width / 4, card.height - top - margin * 2)
-                val params = button.layoutParams
-                if (size > 0 && params.width != size) {
-                    params.width = size
-                    params.height = size
-                    button.layoutParams = params
-                }
+            root.findViewById<View>(R.id.home_driver_bar)?.background?.constantState?.let { skin ->
+                panel.background = skin.newDrawable()
+                root.findViewById<View>(R.id.engine_button)?.background = skin.newDrawable()
             }
         }
         HomeUiHelper.applyInfoBlock(
@@ -911,7 +915,9 @@ class HomeFragment : Fragment() {
                 .map { boxIn(root, it) }
         }.orEmpty()
         // Where the corner sits with no push, so the answer does not depend on the last one.
+        val card = root.findViewById<View>(R.id.home_primary_card)
         val corner = listOfNotNull(root.findViewById<View>(R.id.home_countdown), root.findViewById(R.id.home_info))
+            .filter { it.id != R.id.home_info || it.parent === card }
             .filter { it.isShown && it.height > 0 }
             .map { boxIn(root, it).let { b -> HomePagesHintPolicy.Box(b.left, b.top - current, b.right, b.bottom - current) } }
         val limit = boxIn(root, content).bottom - content.paddingBottom
@@ -924,9 +930,9 @@ class HomeFragment : Fragment() {
         if (header.paddingTop == push) return
         header.setPadding(header.paddingLeft, push, header.paddingRight, header.paddingBottom)
         val info = root.findViewById<View>(R.id.home_info)
-        (info?.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+        (info?.takeIf { (it.parent as? View)?.id == R.id.home_primary_card }?.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
             params.topMargin = resources.getDimensionPixelSize(R.dimen.home_card_padding_v) + push
-            info.layoutParams = params
+            info?.layoutParams = params
         }
     }
 
@@ -974,7 +980,8 @@ class HomeFragment : Fragment() {
 
         renderPages(root, appSettings, isLauncherActive, area, main)
 
-        (card.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
+        val slot = root.findViewById<View>(R.id.home_primary_row) ?: card
+        (slot.layoutParams as? LinearLayout.LayoutParams)?.let { params ->
             val width = if (wide) 0 else ViewGroup.LayoutParams.MATCH_PARENT
             val height = if (wide) ViewGroup.LayoutParams.MATCH_PARENT else 0
             val weight = if (wide) 1.6f else 1f
@@ -982,7 +989,7 @@ class HomeFragment : Fragment() {
                 params.width = width
                 params.height = height
                 params.weight = weight
-                card.layoutParams = params
+                slot.layoutParams = params
             }
         }
 

@@ -346,21 +346,4 @@
 
     </LinearLayout>
 
-    <!-- Opens the motorcycle dashboard. HomeFragment sizes it to a quarter of the card. -->
-    <TextView
-        android:id="@+id/engine_button"
-        android:layout_width="96dp"
-        android:layout_height="96dp"
-        android:layout_gravity="bottom|right"
-        android:layout_margin="@dimen/home_card_padding_v"
-        android:background="@drawable/engine_button_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:text="ENGINE\nSTART\nSTOP"
-        android:textColor="@android:color/white"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        tools:ignore="HardcodedText,RtlHardcoded" />
-
 </FrameLayout>

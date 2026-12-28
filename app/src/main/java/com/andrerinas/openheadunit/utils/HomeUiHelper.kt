@@ -1064,6 +1064,11 @@ object HomeUiHelper {
             texts.forEach { it.maxWidth = Int.MAX_VALUE }
             return
         }
+        if (block.parent !== card) {
+            // Landscape: the block has its own panel beside the card.
+            texts.forEach { it.maxWidth = Int.MAX_VALUE }
+            return
+        }
         if (card.width <= 0) {
             // The first pass runs before the card has a width, and the block would cover the title
             // until the next minute. Ask again once the layout has one. Only on the next layout,
