@@ -7,6 +7,9 @@ import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -66,6 +69,9 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     private var absUntil = 0L
     private var assistUntil = 0L
     private var boostUntil = 0L
+    private var air: Double? = null
+    private var airAt = 0L
+    private var nextWeatherAt = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -123,6 +129,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
             try {
                 manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, this, Looper.getMainLooper())
+                // A recent position is good enough for the weather before the first GPS fix.
+                val last = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                    ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                if (last != null) fetchWeather(last)
             } catch (e: Exception) {
                 // No GPS provider: the speed stays at zero.
             }
@@ -143,7 +153,41 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         super.onDestroy()
     }
 
+    /** Current air temperature at this position, from Open-Meteo.com (CC BY 4.0). A model value. */
+    private fun fetchWeather(location: Location) {
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextWeatherAt) return
+        nextWeatherAt = now + WEATHER_RETRY_MS
+        // Two decimals (about 1 km) is all the forecast needs.
+        val address = String.format(
+            Locale.US,
+            "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m",
+            location.latitude, location.longitude
+        )
+        thread {
+            try {
+                val connection = URL(address).openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                try {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val value = JSONObject(body).getJSONObject("current").getDouble("temperature_2m")
+                    handler.post {
+                        air = value
+                        airAt = SystemClock.elapsedRealtime()
+                        nextWeatherAt = airAt + WEATHER_PERIOD_MS
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (e: Exception) {
+                // No network: try again after the retry delay.
+            }
+        }
+    }
+
     override fun onLocationChanged(location: Location) {
+        fetchWeather(location)
         if (location.hasSpeed()) {
             gpsKmh = location.speed * 3.6f
             // Deceleration between two fixes, in m/s².
@@ -242,6 +286,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             .put("ia", !moved || (blink && now < absUntil))
             .put("ip", gear == 0 && now - neutralSince > 2000)
 
+        // A reading older than half an hour is not shown.
+        val airNow: Any = air?.takeIf { now - airAt < WEATHER_STALE_MS } ?: JSONObject.NULL
+        lamps.put("air", airNow)
+
         val battery: Intent? = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
@@ -275,5 +323,8 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         const val LAMP_HOLD_MS = 2000L
         const val ASSIST_GAIN = 28f
         const val BOOST_GAIN = 36f
+        const val WEATHER_RETRY_MS = 60_000L
+        const val WEATHER_PERIOD_MS = 600_000L
+        const val WEATHER_STALE_MS = 1_800_000L
     }
 }
