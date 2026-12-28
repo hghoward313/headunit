@@ -58,6 +58,14 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     private var song = ""
     private var progress = 0f
     private var frame = 0
+    private var moved = false
+    private var neutralSince = 0L
+    private var lastKmh = 0f
+    private var lastTime = 0L
+    private var brakeUntil = 0L
+    private var absUntil = 0L
+    private var assistUntil = 0L
+    private var boostUntil = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -138,6 +146,21 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     override fun onLocationChanged(location: Location) {
         if (location.hasSpeed()) {
             gpsKmh = location.speed * 3.6f
+            // Deceleration between two fixes, in m/s².
+            val seconds = (location.time - lastTime) / 1000f
+            if (seconds in 0.2f..2.5f && lastKmh > 15f) {
+                val braking = (lastKmh - gpsKmh) / 3.6f / seconds
+                if (braking >= HARD_BRAKE) brakeUntil = SystemClock.elapsedRealtime() + LAMP_HOLD_MS
+                if (braking >= PANIC_BRAKE) absUntil = SystemClock.elapsedRealtime() + LAMP_HOLD_MS
+            }
+            // Simulated hybrid assist: hard acceleration pulls the voltage down (km/h per second).
+            if (seconds in 0.2f..2.5f) {
+                val gain = (gpsKmh - lastKmh) / seconds
+                if (gain >= ASSIST_GAIN) assistUntil = SystemClock.elapsedRealtime() + LAMP_HOLD_MS
+                if (gain >= BOOST_GAIN) boostUntil = SystemClock.elapsedRealtime() + LAMP_HOLD_MS
+            }
+            lastKmh = gpsKmh
+            lastTime = location.time
             fixAt = SystemClock.elapsedRealtime()
         }
     }
@@ -159,7 +182,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             Surface.ROTATION_180 -> -y
             else -> y
         }
-        val rate = sqrt(x * x + y * y + z * z) * if (up >= 0) 1f else -1f
+        val rate = sqrt(x * x + y * y + z * z) * if (up >= 0) -1f else 1f
         var target = 0f
         if (shownKmh > 8f && abs(up) > 0.03f) {
             target = Math.toDegrees(atan((shownKmh / 3.6f * rate / 9.81f).toDouble())).toFloat()
@@ -206,7 +229,18 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             while (gear < 6 && shownKmh / tops[gear - 1] > 0.85f) gear++
             while (gear > 1 && shownKmh / tops[gear - 1] < 0.45f) gear--
         }
-        val rpm = if (gear == 0) 1500f else (shownKmh / tops[gear - 1] * 10000f).coerceAtLeast(1500f)
+        val rpm = if (gear == 0) IDLE_RPM else (shownKmh / tops[gear - 1] * 10000f).coerceAtLeast(IDLE_RPM)
+
+        if (shownKmh > 1f) moved = true
+        if (gear != 0) neutralSince = 0L else if (neutralSince == 0L) neutralSince = now
+        val blink = now / 400 % 2 == 0L
+        val lamps = JSONObject()
+            .put("il", blink && lean < -10f)
+            .put("ir", blink && lean > 10f)
+            .put("iw", blink && now < brakeUntil)
+            .put("ie", !moved)
+            .put("ia", !moved || (blink && now < absUntil))
+            .put("ip", gear == 0 && now - neutralSince > 2000)
 
         val battery: Intent? = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
@@ -215,7 +249,11 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
 
         val running = (now - startedAt) / 1000f
         val water = 30f + 55f * (running / 180f).coerceAtMost(1f)
-        val volt = if (gear == 0) 13.2f else 14.1f
+        val volt = when {
+            now < boostUntil -> 12.1f
+            now < assistUntil -> 13.2f
+            else -> 14.1f
+        }
         val clock = android.text.format.DateFormat.getTimeFormat(this).format(Date())
             .filter { it.isDigit() || it == ':' }
 
@@ -225,11 +263,17 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             clock, shownKmh.toInt(), gear, rpm, lean, temp, level * 100 / scale.coerceAtLeast(1), volt, water, JSONObject.quote(song), progress
         )
         if (Build.VERSION.SDK_INT >= 19) {
-            web.evaluateJavascript("window.update&&update($json)", null)
+            web.evaluateJavascript("window.update&&update(Object.assign($json,$lamps))", null)
         }
     }
 
     private companion object {
         const val FRAME_MS = 100L
+        const val IDLE_RPM = 1900f
+        const val HARD_BRAKE = 4f
+        const val PANIC_BRAKE = 6f
+        const val LAMP_HOLD_MS = 2000L
+        const val ASSIST_GAIN = 28f
+        const val BOOST_GAIN = 36f
     }
 }
