@@ -33,6 +33,7 @@ import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -61,6 +62,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     private var song = ""
     private var progress = 0f
     private var frame = 0
+    private var ticks = 0
+    private var level = 0
+    private var temp = 0f
+    private var clock = ""
     private var moved = false
     private var neutralSince = 0L
     private var lastKmh = 0f
@@ -92,8 +97,30 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         // The page handles its own three second holds.
         web.setOnLongClickListener { true }
         web.isHapticFeedbackEnabled = false
+        web.webViewClient = object : WebViewClient() {
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                if (!url.startsWith("dashboard:")) return false
+                // The page has finished its closing animation.
+                close()
+                return true
+            }
+        }
         web.loadUrl("file:///android_asset/dashboard/index.html")
         setContentView(web)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    private fun close() {
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (Build.VERSION.SDK_INT >= 19) web.evaluateJavascript("window.leave&&leave()", null) else close()
     }
 
     @Suppress("DEPRECATION")
@@ -290,10 +317,16 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         val airNow: Any = air?.takeIf { now - airAt < WEATHER_STALE_MS } ?: JSONObject.NULL
         lamps.put("air", airNow)
 
-        val battery: Intent? = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
-        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val temp = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        if (ticks % 10 == 0) {
+            val battery: Intent? = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val raw = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) ?: 0
+            val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+            level = raw * 100 / scale.coerceAtLeast(1)
+            temp = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+            clock = android.text.format.DateFormat.getTimeFormat(this).format(Date())
+                .filter { it.isDigit() || it == ':' }
+        }
+        ticks++
 
         val running = (now - startedAt) / 1000f
         val water = 30f + 55f * (running / 180f).coerceAtMost(1f)
@@ -302,13 +335,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             now < assistUntil -> 13.2f
             else -> 14.1f
         }
-        val clock = android.text.format.DateFormat.getTimeFormat(this).format(Date())
-            .filter { it.isDigit() || it == ':' }
-
         val json = String.format(
             Locale.US,
             "{clock:'%s',speed:%d,gear:%d,rpm:%.0f,lean:%.1f,temp:%.1f,batt:%d,volt:%.1f,water:%.1f,song:%s,progress:%.3f}",
-            clock, shownKmh.toInt(), gear, rpm, lean, temp, level * 100 / scale.coerceAtLeast(1), volt, water, JSONObject.quote(song), progress
+            clock, shownKmh.toInt(), gear, rpm, lean, temp, level, volt, water, JSONObject.quote(song), progress
         )
         if (Build.VERSION.SDK_INT >= 19) {
             web.evaluateJavascript("window.update&&update(Object.assign($json,$lamps))", null)

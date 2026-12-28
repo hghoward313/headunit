@@ -533,6 +533,7 @@
 
         <activity
             android:name=".main.DashboardActivity"
+            android:enableOnBackInvokedCallback="false"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:exported="false"
             android:screenOrientation="sensorLandscape"

@@ -666,9 +666,25 @@ class HomeFragment : Fragment() {
     private fun renderHomeInfo() {
         val ctx = context ?: return
         val root = view ?: return
-        // Tapping the clock and speed block opens the motorcycle dashboard.
-        root.findViewById<View>(R.id.home_info)?.setOnClickListener {
-            startActivity(android.content.Intent(ctx, DashboardActivity::class.java))
+        // The engine button opens the motorcycle dashboard. It takes a quarter of the card's
+        // width, or less where the clock block above it leaves no room.
+        root.findViewById<View>(R.id.engine_button)?.let { button ->
+            button.setOnClickListener {
+                startActivity(android.content.Intent(ctx, DashboardActivity::class.java))
+            }
+            button.post {
+                val card = button.parent as? View ?: return@post
+                val info = card.findViewById<View>(R.id.home_info)
+                val top = if (info != null && info.visibility == View.VISIBLE) info.bottom else 0
+                val margin = (button.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
+                val size = minOf(card.width / 4, card.height - top - margin * 2)
+                val params = button.layoutParams
+                if (size > 0 && params.width != size) {
+                    params.width = size
+                    params.height = size
+                    button.layoutParams = params
+                }
+            }
         }
         HomeUiHelper.applyInfoBlock(
             rootView = root,
