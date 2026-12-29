@@ -313,6 +313,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             .put("il", blink && lean < -10f)
             .put("ir", blink && lean > 10f)
             .put("iw", blink && now < brakeUntil)
+            .put("gps", fixAt == 0L || now - fixAt > 3000)
             .put("ie", !moved)
             .put("ia", !moved || (blink && now < absUntil))
             .put("ip", gear == 0 && now - neutralSince > 2000)
