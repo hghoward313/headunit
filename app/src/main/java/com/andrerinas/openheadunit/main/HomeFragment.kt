@@ -670,6 +670,9 @@ class HomeFragment : Fragment() {
         root.findViewById<View>(R.id.engine_button)?.setOnClickListener {
             startActivity(android.content.Intent(ctx, DashboardActivity::class.java))
         }
+        root.findViewById<View>(R.id.engine_button)?.let {
+            it.background = EngineButtonDrawable(resources.getDimension(R.dimen.home_panel_radius))
+        }
         // Landscape has a column beside the card: the date, time and speed block lives there,
         // and both panels wear the same background as the driver bar.
         root.findViewById<android.widget.FrameLayout>(R.id.home_info_panel)?.let { panel ->
@@ -687,7 +690,6 @@ class HomeFragment : Fragment() {
             }
             root.findViewById<View>(R.id.home_driver_bar)?.background?.constantState?.let { skin ->
                 panel.background = skin.newDrawable()
-                root.findViewById<View>(R.id.engine_button)?.background = skin.newDrawable()
             }
         }
         HomeUiHelper.applyInfoBlock(

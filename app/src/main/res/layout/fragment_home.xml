@@ -200,16 +200,17 @@
                             android:layout_height="wrap_content"
                             android:text="START"
                             android:textColor="@android:color/white"
-                            android:textSize="40sp"
-                            android:textStyle="bold"
+                            android:textSize="23sp"
+                            android:textStyle="bold|italic"
                             tools:ignore="HardcodedText" />
                         <TextView
                             android:id="@+id/engine_name"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="ENGINE"
-                            android:textColor="@android:color/white"
-                            android:textSize="20sp"
+                            android:textColor="#FFFF5A64"
+                                android:letterSpacing="0.24"
+                            android:textSize="9sp"
                             android:textStyle="bold"
                             tools:ignore="HardcodedText" />
                         <TextView
@@ -218,8 +219,8 @@
                             android:layout_height="wrap_content"
                             android:text="STOP"
                             android:textColor="@android:color/white"
-                            android:textSize="28sp"
-                            android:textStyle="bold"
+                            android:textSize="16sp"
+                            android:textStyle="bold|italic"
                             tools:ignore="HardcodedText" />
                         </LinearLayout>
 

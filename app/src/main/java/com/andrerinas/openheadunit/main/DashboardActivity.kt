@@ -9,6 +9,7 @@ import android.media.session.PlaybackState
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
 import kotlin.concurrent.thread
 import android.app.Activity
 import android.content.Context
@@ -323,8 +324,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             level = raw * 100 / scale.coerceAtLeast(1)
             temp = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
-            clock = android.text.format.DateFormat.getTimeFormat(this).format(Date())
-                .filter { it.isDigit() || it == ':' }
+            clock = SimpleDateFormat("HH:mm", Locale.US).format(Date())
         }
         ticks++
 

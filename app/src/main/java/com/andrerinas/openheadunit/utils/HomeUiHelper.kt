@@ -146,11 +146,13 @@ object HomeUiHelper {
         // they sit at the far end of the card, which is the other side from the driver.
         val farSide = if (rightHandDrive) Gravity.LEFT else Gravity.RIGHT
         val info = rootView.findViewById<View>(R.id.home_info)
+        // In landscape the block has its own panel and sits in the middle of it.
+        val inPanel = (info?.parent as? View)?.id == R.id.home_info_panel
         (info?.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-            params.gravity = Gravity.TOP or farSide
+            params.gravity = if (inPanel) Gravity.CENTER else Gravity.TOP or farSide
             info.layoutParams = params
         }
-        rootView.findViewById<LinearLayout>(R.id.home_info)?.gravity = farSide
+        rootView.findViewById<LinearLayout>(R.id.home_info)?.gravity = if (inPanel) Gravity.CENTER_HORIZONTAL else farSide
         // The widget row keeps the order the driver placed, so it starts from their side by
         // gravity rather than by reversing what they chose.
         rootView.findViewById<LinearLayout>(R.id.home_widgets_row)?.gravity = side or Gravity.CENTER_VERTICAL
