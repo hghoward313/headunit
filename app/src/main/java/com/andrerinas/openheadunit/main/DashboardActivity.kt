@@ -75,6 +75,8 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     private var absUntil = 0L
     private var assistUntil = 0L
     private var boostUntil = 0L
+    private var accelUntil = 0L
+    private var water = 30f
     private var air: Double? = null
     private var airAt = 0L
     private var nextWeatherAt = 0L
@@ -228,6 +230,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
             // Simulated hybrid assist: hard acceleration pulls the voltage down (km/h per second).
             if (seconds in 0.2f..2.5f) {
                 val gain = (gpsKmh - lastKmh) / seconds
+                if (gain >= ACCEL_GAIN) accelUntil = SystemClock.elapsedRealtime() + ACCEL_HOLD_MS
                 if (gain >= ASSIST_GAIN) assistUntil = SystemClock.elapsedRealtime() + LAMP_HOLD_MS
                 if (gain >= BOOST_GAIN) boostUntil = SystemClock.elapsedRealtime() + LAMP_HOLD_MS
             }
@@ -328,8 +331,16 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         }
         ticks++
 
-        val running = (now - startedAt) / 1000f
-        val water = 30f + 55f * (running / 180f).coerceAtMost(1f)
+        // Simulated coolant: warms to 85, faster while accelerating, on to 95 above 100 km/h,
+        // and eases back to 85 once slower again.
+        val goal = if (shownKmh > 100f) 95f else 85f
+        val perSecond = when {
+            water > goal -> 0.1f
+            now < accelUntil -> 1f
+            else -> 0.3f
+        }
+        val step = perSecond * FRAME_MS / 1000f
+        water = if (water > goal) maxOf(goal, water - step) else minOf(goal, water + step)
         val volt = when {
             now < boostUntil -> 12.1f
             now < assistUntil -> 13.2f
@@ -351,8 +362,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         const val HARD_BRAKE = 4f
         const val PANIC_BRAKE = 6f
         const val LAMP_HOLD_MS = 2000L
-        const val ASSIST_GAIN = 28f
-        const val BOOST_GAIN = 36f
+        const val ACCEL_GAIN = 2f
+        const val ACCEL_HOLD_MS = 1500L
+        const val ASSIST_GAIN = 6f
+        const val BOOST_GAIN = 13f
         const val WEATHER_RETRY_MS = 60_000L
         const val WEATHER_PERIOD_MS = 600_000L
         const val WEATHER_STALE_MS = 1_800_000L
