@@ -100,6 +100,9 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         // The page handles its own three second holds.
         web.setOnLongClickListener { true }
         web.isHapticFeedbackEnabled = false
+        web.isVerticalScrollBarEnabled = false
+        web.isHorizontalScrollBarEnabled = false
+        web.overScrollMode = View.OVER_SCROLL_NEVER
         web.webViewClient = object : WebViewClient() {
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
@@ -312,10 +315,12 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         val lamps = JSONObject()
             .put("il", blink && lean < -10f)
             .put("ir", blink && lean > 10f)
-            .put("iw", blink && now < brakeUntil)
+            // the page flashes these two
+            .put("iw", now < brakeUntil)
+            .put("abs", now < absUntil)
             .put("gps", fixAt == 0L || now - fixAt > 3000)
             .put("ie", !moved)
-            .put("ia", !moved || (blink && now < absUntil))
+            .put("ia", !moved || now < absUntil)
             .put("ip", gear == 0 && now - neutralSince > 2000)
 
         // A reading older than half an hour is not shown.
