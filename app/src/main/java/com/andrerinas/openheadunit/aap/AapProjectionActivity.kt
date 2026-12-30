@@ -1248,8 +1248,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
         setContentView(R.layout.activity_headunit)
 
-        // This screen is not a BaseActivity, so a change of the app theme does not reach it as a
-        // recreate. The own bar color of the theme is applied again right away instead.
+        findViewById<View>(R.id.edge_back_button)?.setOnClickListener {
+            AppLog.i("AapProjectionActivity: edge back button tapped")
+            if (LockedInputPolicy.engaged) requestUnlock() else showExitDialog()
+        }
+
         val appliedThemeVersion = AppThemeManager.themeVersion.value
         AppThemeManager.themeVersion.observe(this) { version ->
             if (version != appliedThemeVersion) window.decorView.post { refreshBarColors() }
@@ -1594,6 +1597,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     override fun onResume() {
         super.onResume()
         ProjectionRaiseGate.noteOurScreenInFront()
+        activeActivity = java.lang.ref.WeakReference(this)
         isForeground = true
         userLeftDeliberately = false
         userMovedToHome = false
@@ -2504,6 +2508,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         startActivity(startMain)
     }
 
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        scheduleShapeCheck()
+    }
+
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         App.isPiPActive = isInPictureInPictureMode
@@ -3336,6 +3345,21 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         /** Set when projection stopped behind a foreign app (e.g. OEM NTG / radio), not our own Home. */
         @Volatile var coveredByOtherApp: Boolean = false
 
+        @Volatile private var activeActivity: java.lang.ref.WeakReference<AapProjectionActivity>? = null
+
+        fun requestExitDialog(context: Context) {
+            val activity = activeActivity?.get()
+            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                activity.runOnUiThread {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        activity.showExitDialog()
+                    }
+                }
+            } else {
+                returnToAppHome(context)
+            }
+        }
+
         fun intent(context: Context): Intent {
             val aapIntent = Intent(context, AapProjectionActivity::class.java)
             aapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -3394,19 +3418,23 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     /** Ends a session whose window settled in the other shape, so it lands again drawn in that one. */
     private fun redrawIfTurned() {
         val negotiated = HeadUnitScreenConfig.announcedShape()
-        val window = when (resources.configuration.orientation) {
+        val multiWindow = HeadUnitScreenConfig.isSplitOrFreeform(this)
+        val window = when (SystemUI.windowOrientation(findViewById(R.id.container), multiWindow)) {
             android.content.res.Configuration.ORIENTATION_LANDSCAPE -> ScreenOrientationPolicy.Normalisation.LANDSCAPE
             android.content.res.Configuration.ORIENTATION_PORTRAIT -> ScreenOrientationPolicy.Normalisation.PORTRAIT
             else -> null
         }
         val connected = commManager.isConnected
         val ours = HeadUnitScreenConfig.readingDescribesProjection(this)
-        if (!connected || !ScreenOrientationPolicy.redrawsSession(negotiated, window, ours, shapeRedrawnFor)) {
+        val setting = ScreenOrientationPolicy.effective(
+            settings.screenOrientation, Build.VERSION.SDK_INT, resources.configuration.smallestScreenWidthDp, multiWindow
+        )
+        if (!connected || !ScreenOrientationPolicy.redrawsSession(setting, negotiated, window, ours, shapeRedrawnFor)) {
             // Only when the two disagree: the same shape is the common case and has nothing to say.
             if (window != null && window != negotiated) {
                 AppLog.i(
                     "[AapProjectionActivity] The window is $window and the stream ${negotiated ?: "unknown"}, " +
-                        "not redrawing: connected=$connected, our window=$ours, already redrawn for ${shapeRedrawnFor ?: "nothing"}."
+                        "not redrawing: setting=${settings.screenOrientation} (effective $setting), multiWindow=$multiWindow, connected=$connected, our window=$ours, already redrawn for ${shapeRedrawnFor ?: "nothing"}."
                 )
             }
             return
