@@ -1,0 +1,23 @@
+name: Road data report
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  roads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install osmium==4.4.0
+      - name: Download the Taiwan extract
+        run: curl -fsSL --retry 3 -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
+      - name: Build the road database
+        run: python tools/roads/build_roads.py taiwan.osm.pbf roads.db
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roads-db
+          path: roads.db
