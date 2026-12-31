@@ -126,13 +126,15 @@ class Roads(osmium.SimpleHandler):
             points.reverse()
             forward, backward = backward, forward
         road = tags.get("name") or tags.get("ref")
+        # a 158 cc motorcycle may not use these, so the app must never match them
+        banned = kind == "motorway" or tags.get("motorroad") == "yes" or tags.get("motorcycle") == "no"
         for (a, b), (c, d) in zip(points, points[1:]):
             # long stretches are cut so a camera only reaches its share of them
             n = max(1, math.ceil(metres(a, b, c, d) / 100))
             for i in range(n):
                 self.segments.append([a + (c - a) * i / n, b + (d - b) * i / n,
                                       a + (c - a) * (i + 1) / n, b + (d - b) * (i + 1) / n,
-                                      forward, backward, flags, layer, kind, road, w.id])
+                                      forward, backward, flags, layer, kind, road, w.id, banned])
 
     def apply_points(self, points, notes):
         def key(lat, lon):
@@ -182,7 +184,7 @@ class Roads(osmium.SimpleHandler):
         best = self.apply_points(points, notes)
         self.cells = defaultdict(bytearray)
         self.stats = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0, 0.0])  # km, points, osm, estimate, none
-        for i, (a, b, c, d, forward, backward, flags, layer, kind, _, _) in enumerate(self.segments):
+        for i, (a, b, c, d, forward, backward, flags, layer, kind, _, _, banned) in enumerate(self.segments):
             limits, sources = [forward, backward], [2 if forward else 4, 2 if backward else 4]
             for direction in (0, 1):
                 hit = best.get((i, direction))
@@ -200,6 +202,8 @@ class Roads(osmium.SimpleHandler):
                 total = self.stats[(area, kind)]
                 total[0] += km
                 total[sources[0]] += km
+            if banned:
+                continue
             self.add(round(a * 1e6), round(b * 1e6), round(c * 1e6), round(d * 1e6),
                      limits[0], limits[1], flags, layer)
 
@@ -243,6 +247,9 @@ def main(source, target, cameras=None, signs=None):
     db.execute("CREATE TABLE cells(key INTEGER PRIMARY KEY, data BLOB NOT NULL)")
     db.executemany("INSERT INTO cells VALUES (?, ?)",
                    ((k, bytes(v)) for k, v in sorted(roads.cells.items())))
+    db.execute("CREATE TABLE cameras(lat REAL, lon REAL, lim INTEGER, bearing INTEGER)")
+    db.executemany("INSERT INTO cameras VALUES (?, ?, ?, ?)",
+                   [(p[0], p[1], p[2], p[3]) for p in points if p[5] == "camera" and not p[4]])
     db.commit()
     db.execute("VACUUM")
     db.close()

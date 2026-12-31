@@ -53,6 +53,7 @@ import kotlin.math.sqrt
 class DashboardActivity : Activity(), SensorEventListener, LocationListener {
 
     private lateinit var web: WebView
+    private lateinit var roads: RoadLimits
     private val handler = Handler(Looper.getMainLooper())
     private var gpsKmh = 0f
     private var fixAt = 0L
@@ -93,6 +94,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         startedAt = SystemClock.elapsedRealtime()
+        roads = RoadLimits(this)
         web = WebView(this)
         web.setBackgroundColor(Color.BLACK)
         web.settings.javaScriptEnabled = true
@@ -182,6 +184,7 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
     }
 
     override fun onDestroy() {
+        roads.close()
         web.destroy()
         super.onDestroy()
     }
@@ -221,6 +224,10 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
 
     override fun onLocationChanged(location: Location) {
         fetchWeather(location)
+        // Standing still there is no heading, so the last road stays on the sign.
+        if (location.hasSpeed() && location.hasBearing() && location.speed * 3.6f > 5f) {
+            roads.update(location.latitude, location.longitude, location.bearing.toDouble())
+        }
         if (location.hasSpeed()) {
             gpsKmh = location.speed * 3.6f
             // Deceleration between two fixes, in m/s².
@@ -326,6 +333,11 @@ class DashboardActivity : Activity(), SensorEventListener, LocationListener {
         // A reading older than half an hour is not shown.
         val airNow: Any = air?.takeIf { now - airAt < WEATHER_STALE_MS } ?: JSONObject.NULL
         lamps.put("air", airNow)
+        val located = fixAt != 0L && now - fixAt <= 3000
+        val road = if (located) roads.road else null
+        lamps.put("limit", road?.limit ?: 0)
+        lamps.put("est", road?.estimate ?: false)
+        lamps.put("cam", located && roads.cameraAhead)
 
         if (ticks % 10 == 0) {
             val battery: Intent? = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
