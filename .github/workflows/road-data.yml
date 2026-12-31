@@ -15,8 +15,11 @@ jobs:
       - run: pip install osmium==4.4.0
       - name: Download the Taiwan extract
         run: curl -fsSL --retry 3 -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
+      - name: Download the provincial road speed signs
+        continue-on-error: true
+        run: curl -fsSL --retry 3 -A Mozilla/5.0 -o signs.csv "https://www.thb.gov.tw/Common/ThbOpenDataService.ashx?SN=488&format=4&rel=156903"
       - name: Build the road database
-        run: python tools/roads/build_roads.py taiwan.osm.pbf roads.db
+        run: python tools/roads/build_roads.py taiwan.osm.pbf roads.db tools/roads/NPA_TD1.csv signs.csv
       - uses: actions/upload-artifact@v4
         with:
           name: roads-db
