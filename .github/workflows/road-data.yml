@@ -17,9 +17,12 @@ jobs:
         run: curl -fsSL --retry 3 -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
       - name: Download the provincial road speed signs
         continue-on-error: true
-        run: curl -fsSL --retry 3 -A Mozilla/5.0 -o signs.csv "https://www.thb.gov.tw/Common/ThbOpenDataService.ashx?SN=488&format=4&rel=156903"
+        # A fresh copy replaces the committed one only when it downloads and looks right.
+        run: |
+          curl -fsSL --retry 3 -A Mozilla/5.0 -o new.csv "https://www.thb.gov.tw/Common/ThbOpenDataService.ashx?SN=488&format=4&rel=156903"
+          grep -q "牌面內容" new.csv && cp new.csv tools/roads/signs.csv
       - name: Build the road database
-        run: python tools/roads/build_roads.py taiwan.osm.pbf roads.db tools/roads/NPA_TD1.csv signs.csv
+        run: python tools/roads/build_roads.py taiwan.osm.pbf roads.db tools/roads/NPA_TD1.csv tools/roads/signs.csv
       - uses: actions/upload-artifact@v4
         with:
           name: roads-db
